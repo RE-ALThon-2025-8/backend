@@ -1,13 +1,26 @@
 from fastapi import FastAPI, UploadFile, File, WebSocket, WebSocketDisconnect
 import cv2
 import io
+import json
 import numpy as np
 from PIL import Image
-from starlette.responses import Response
 
 from src.pipeline import ConcentrationPipeline
 from src.analyzer import ConcentrationAnalyzer
-from src.schemas import ConcentrateResponse
+
+
+class NumpyJSONEncoder(json.JSONEncoder):
+    """JSON encoder that handles numpy types"""
+    def default(self, obj):
+        if isinstance(obj, np.bool_):
+            return bool(obj)
+        if isinstance(obj, np.integer):
+            return int(obj)
+        if isinstance(obj, np.floating):
+            return float(obj)
+        if isinstance(obj, np.ndarray):
+            return obj.tolist()
+        return super().default(obj)
 
 app = FastAPI()
 
@@ -34,13 +47,9 @@ async def concentrate(frame: UploadFile = File(...)):
 
     # Single frame analysis
     analyzer = ConcentrationAnalyzer(buffer_size=1)
-    score = analyzer.add_frame(features)
+    result = analyzer.add_frame(features)
 
-    return ConcentrateResponse(
-        features=features,
-        concentration=score,
-        frame_count=1,
-    )
+    return result
 
 
 # WebSocket Connection Manager
@@ -64,7 +73,9 @@ class ConnectionManager:
         return self.active_connections.get(websocket)
 
     async def send_json(self, data: dict, websocket: WebSocket):
-        await websocket.send_json(data)
+        # Use custom encoder to handle numpy types
+        text = json.dumps(data, cls=NumpyJSONEncoder)
+        await websocket.send_text(text)
 
 
 manager = ConnectionManager()
@@ -81,27 +92,8 @@ async def websocket_concentrate_endpoint(websocket: WebSocket):
 
     Response format:
     {
-        "features": {
-            "person_detected": bool,
-            "use_phone": bool,
-            "avg_ear": float,
-            "face_occluded": float,
-            "yawn": bool,
-            "movement": float,
-            "emotion": str,
-            "emotion_confidence": float
-        },
-        "concentration": {
-            "score": float (0-100),
-            "is_concentrated": bool,
-            "presence_score": float,
-            "attention_score": float,
-            "behavior_score": float,
-            "phone_usage_detected": bool,
-            "drowsiness_detected": bool,
-            "distraction_detected": bool
-        },
-        "frame_count": int
+        "is_concentrated": bool,
+        "status": "concentrated" | "spacing_out" | "sleepy" | "distracted" | "away"
     }
     """
     analyzer = await manager.connect(websocket)
@@ -123,17 +115,11 @@ async def websocket_concentrate_endpoint(websocket: WebSocket):
             # Process through concentration pipeline
             features = await pipeline.process(frame)
 
-            # Analyze and get concentration score
-            score = analyzer.add_frame(features)
+            # Analyze and get concentration result
+            result = analyzer.add_frame(features)
 
             # Send response
-            response = ConcentrateResponse(
-                features=features,
-                concentration=score,
-                frame_count=analyzer.get_frame_count(),
-            )
-
-            await manager.send_json(response.model_dump(), websocket)
+            await manager.send_json(result.model_dump(), websocket)
 
     except WebSocketDisconnect:
         manager.disconnect(websocket)

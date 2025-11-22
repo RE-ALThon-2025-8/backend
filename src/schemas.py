@@ -1,8 +1,20 @@
 from dataclasses import dataclass
-from typing import Optional
+from enum import Enum
+from typing import Any, Optional
 
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+
+
+# === Enums ===
+
+class ConcentrationStatus(str, Enum):
+    """Concentration status types"""
+    CONCENTRATED = "concentrated"  # 집중 중
+    SPACING_OUT = "spacing_out"    # 멍때림
+    SLEEPY = "sleepy"              # 졸림
+    DISTRACTED = "distracted"      # 딴짓 (핸드폰)
+    AWAY = "away"                  # 자리비움
 
 
 # === Pydantic Models (API) ===
@@ -18,24 +30,31 @@ class ConcentrateFeatures(BaseModel):
     emotion: str = "neutral"
     emotion_confidence: float = 0.0
 
+    @field_validator("*", mode="before")
+    @classmethod
+    def convert_numpy_types(cls, v: Any) -> Any:
+        """Convert numpy types to Python native types for JSON serialization"""
+        if isinstance(v, (np.bool_, np.integer)):
+            return bool(v) if isinstance(v, np.bool_) else int(v)
+        if isinstance(v, np.floating):
+            return float(v)
+        return v
 
-class ConcentrationScore(BaseModel):
-    """Final concentration score with breakdown"""
-    score: float = 0.0  # 0-100
+
+class ConcentrationResult(BaseModel):
+    """Final concentration analysis result"""
     is_concentrated: bool = False
-    presence_score: float = 0.0
-    attention_score: float = 0.0
-    behavior_score: float = 0.0
-    phone_usage_detected: bool = False
-    drowsiness_detected: bool = False
-    distraction_detected: bool = False
+    status: ConcentrationStatus = ConcentrationStatus.CONCENTRATED
+
+    # Debug scores (optional, for debugging)
+    spacing_out_score: float = 0.0
+    sleepy_score: float = 0.0
 
 
 class ConcentrateResponse(BaseModel):
     """WebSocket response model"""
-    features: ConcentrateFeatures
-    concentration: ConcentrationScore
-    frame_count: int = 0
+    is_concentrated: bool = False
+    status: ConcentrationStatus = ConcentrationStatus.CONCENTRATED
 
 
 # === Internal Dataclasses ===

@@ -3,7 +3,6 @@ import numpy as np
 import asyncio
 import threading
 from queue import Queue
-from typing import Optional
 import uuid
 import mediapipe as mp
 
