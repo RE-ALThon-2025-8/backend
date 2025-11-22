@@ -1,51 +1,67 @@
-from fastapi import FastAPI, UploadFile, File, Depends, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, UploadFile, File, WebSocket, WebSocketDisconnect
 import cv2
 import io
 import numpy as np
 from PIL import Image
 from starlette.responses import Response
 
-from src.worker import ImageProcessingWorker
+from src.pipeline import ConcentrationPipeline
+from src.analyzer import ConcentrationAnalyzer
+from src.schemas import ConcentrateResponse
 
 app = FastAPI()
 
-worker = ImageProcessingWorker()
+# Global pipeline instance
+pipeline = ConcentrationPipeline()
+
 
 @app.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Concentration Detection API"}
 
 
 @app.post("/concentrate-rate")
-async def concentrate( frame: UploadFile = File(...)):
+async def concentrate(frame: UploadFile = File(...)):
+    """Single frame concentration analysis"""
     contents = await frame.read()
     image = Image.open(io.BytesIO(contents))
 
     # Convert PIL image to OpenCV format
     image = cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
 
-    result_image = await worker.submit_task(image)
-    _, encoded = cv2.imencode('.jpg', result_image)
-    return Response(content=encoded.tobytes(), media_type="image/jpeg")
+    # Process through pipeline
+    features = await pipeline.process(image)
+
+    # Single frame analysis
+    analyzer = ConcentrationAnalyzer(buffer_size=1)
+    score = analyzer.add_frame(features)
+
+    return ConcentrateResponse(
+        features=features,
+        concentration=score,
+        frame_count=1,
+    )
 
 
 # WebSocket Connection Manager
 class ConnectionManager:
-    """Manages active WebSocket connections"""
+    """Manages active WebSocket connections with their analyzers"""
 
     def __init__(self):
-        self.active_connections: list[WebSocket] = []
+        self.active_connections: dict[WebSocket, ConcentrationAnalyzer] = {}
 
-    async def connect(self, websocket: WebSocket):
+    async def connect(self, websocket: WebSocket) -> ConcentrationAnalyzer:
         await websocket.accept()
-        self.active_connections.append(websocket)
+        analyzer = ConcentrationAnalyzer(buffer_size=50)
+        self.active_connections[websocket] = analyzer
+        return analyzer
 
     def disconnect(self, websocket: WebSocket):
         if websocket in self.active_connections:
-            self.active_connections.remove(websocket)
+            del self.active_connections[websocket]
 
-    async def send_bytes(self, data: bytes, websocket: WebSocket):
-        await websocket.send_bytes(data)
+    def get_analyzer(self, websocket: WebSocket) -> ConcentrationAnalyzer | None:
+        return self.active_connections.get(websocket)
 
     async def send_json(self, data: dict, websocket: WebSocket):
         await websocket.send_json(data)
@@ -54,21 +70,42 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
-@app.websocket("/ws")
-async def websocket_endpoint(websocket: WebSocket):
+@app.websocket("/ws/concentrate")
+async def websocket_concentrate_endpoint(websocket: WebSocket):
     """
-    WebSocket endpoint for real-time face mesh processing.
+    WebSocket endpoint for real-time concentration detection.
 
     Protocol:
     - Client sends: binary image data (JPEG/PNG bytes)
-    - Server responds: processed image as binary (JPEG)
+    - Server responds: JSON with ConcentrateResponse
 
-    Usage:
-        ws = websocket.connect("ws://localhost:8000/ws")
-        ws.send(image_bytes)
-        processed_image = ws.recv()
+    Response format:
+    {
+        "features": {
+            "person_detected": bool,
+            "use_phone": bool,
+            "avg_ear": float,
+            "face_occluded": float,
+            "yawn": bool,
+            "movement": float,
+            "emotion": str,
+            "emotion_confidence": float
+        },
+        "concentration": {
+            "score": float (0-100),
+            "is_concentrated": bool,
+            "presence_score": float,
+            "attention_score": float,
+            "behavior_score": float,
+            "phone_usage_detected": bool,
+            "drowsiness_detected": bool,
+            "distraction_detected": bool
+        },
+        "frame_count": int
+    }
     """
-    await manager.connect(websocket)
+    analyzer = await manager.connect(websocket)
+    pipeline.reset_segment_state()
 
     try:
         while True:
@@ -83,15 +120,27 @@ async def websocket_endpoint(websocket: WebSocket):
                 await manager.send_json({"error": "Invalid image data"}, websocket)
                 continue
 
-            # Process frame with MediaPipe face mesh
-            # processed_frame = pipeline.process(frame)
+            # Process through concentration pipeline
+            features = await pipeline.process(frame)
 
-            # Encode processed frame as JPEG
-            _, buffer = cv2.imencode('.jpg', processed_frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            # Analyze and get concentration score
+            score = analyzer.add_frame(features)
 
-            # Send processed image back to client
-            await manager.send_bytes(buffer.tobytes(), websocket)
+            # Send response
+            response = ConcentrateResponse(
+                features=features,
+                concentration=score,
+                frame_count=analyzer.get_frame_count(),
+            )
+
+            await manager.send_json(response.model_dump(), websocket)
 
     except WebSocketDisconnect:
         manager.disconnect(websocket)
-        print("Client disconnected")
+        print(f"Client disconnected. Total frames processed: {analyzer.get_frame_count()}")
+
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    """Cleanup on shutdown"""
+    pipeline.cleanup()
