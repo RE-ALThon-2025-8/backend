@@ -8,6 +8,7 @@ Usage:
 
 import argparse
 import asyncio
+import base64
 import json
 import time
 
@@ -71,11 +72,13 @@ class ConcentrationTestClient:
                         print("Error: Could not read frame")
                         break
 
-                    # Encode frame as JPEG
-                    _, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+                    # Encode frame as JPEG and convert to base64
+                    _, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 60])
+                    base64_data = base64.b64encode(buffer).decode('utf-8')
+                    data_url = f"data:image/jpeg;base64,{base64_data}"
 
-                    # Send to server
-                    await ws.send(buffer.tobytes())
+                    # Send to server as base64 text
+                    await ws.send(data_url)
 
                     # Receive response
                     try:

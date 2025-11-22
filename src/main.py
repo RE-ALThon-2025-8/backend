@@ -1,4 +1,5 @@
 from fastapi import FastAPI, UploadFile, File, WebSocket, WebSocketDisconnect
+import base64
 import cv2
 import io
 import json
@@ -81,13 +82,43 @@ class ConnectionManager:
 manager = ConnectionManager()
 
 
+def decode_base64_image(data_url: str) -> np.ndarray | None:
+    """
+    Decode base64 data URL to OpenCV image.
+
+    Args:
+        data_url: Base64 encoded image (e.g., "data:image/jpeg;base64,/9j/4AAQ...")
+
+    Returns:
+        OpenCV BGR image or None if decoding fails
+    """
+    try:
+        # Remove data URL prefix if present
+        # Format: "data:image/jpeg;base64,<base64_data>"
+        if "," in data_url:
+            base64_data = data_url.split(",", 1)[1]
+        else:
+            base64_data = data_url
+
+        # Decode base64 to bytes
+        image_bytes = base64.b64decode(base64_data)
+
+        # Convert to numpy array and decode
+        nparr = np.frombuffer(image_bytes, np.uint8)
+        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+
+        return frame
+    except Exception:
+        return None
+
+
 @app.websocket("/ws/concentrate")
 async def websocket_concentrate_endpoint(websocket: WebSocket):
     """
     WebSocket endpoint for real-time concentration detection.
 
     Protocol:
-    - Client sends: binary image data (JPEG/PNG bytes)
+    - Client sends: Base64 encoded image (data:image/jpeg;base64,...)
     - Server responds: JSON with ConcentrateResponse
 
     Response format:
@@ -98,15 +129,15 @@ async def websocket_concentrate_endpoint(websocket: WebSocket):
     """
     analyzer = await manager.connect(websocket)
     pipeline.reset_segment_state()
-
+    print("websocket_concentrate_endpoint: Client connected")
     try:
         while True:
-            # Receive binary image data from client
-            data = await websocket.receive_bytes()
+            # Receive base64 encoded image from client
+            data = await websocket.receive_text()
+            print("get data")
 
-            # Decode image from bytes
-            nparr = np.frombuffer(data, np.uint8)
-            frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+            # Decode base64 image
+            frame = decode_base64_image(data)
 
             if frame is None:
                 await manager.send_json({"error": "Invalid image data"}, websocket)
