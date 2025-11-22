@@ -71,7 +71,6 @@ async def websocket_endpoint(websocket: WebSocket):
     await manager.connect(websocket)
 
     try:
-        local_session_data = {}
         while True:
             # Receive binary image data from client
             data = await websocket.receive_bytes()
@@ -86,7 +85,6 @@ async def websocket_endpoint(websocket: WebSocket):
 
             # Process frame with MediaPipe face mesh
             # processed_frame = pipeline.process(frame)
-            processed_frame =worker.submit_task(frame)
 
             # Encode processed frame as JPEG
             _, buffer = cv2.imencode('.jpg', processed_frame, [cv2.IMWRITE_JPEG_QUALITY, 80])

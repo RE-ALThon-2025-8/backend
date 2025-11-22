@@ -13,6 +13,7 @@ class ConcentrateResponse(BaseModel):
 
 class ConcentrateFeatures(BaseModel):
     use_phone : bool
-    blink_rate : float
+    avg_ear : bool
     face_occluded : float
     yawn : bool
+    movement : float
