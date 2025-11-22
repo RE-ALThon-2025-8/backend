@@ -23,7 +23,7 @@ class ObjectDetectionWorker(BaseWorker[ObjectDetectionResult]):
 
         # Model path - INT8 quantized version for faster inference
         # Download: https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2_int8/int8/latest/efficientdet_lite2_int8.tflite
-        model_path = "models/efficientdet_lite2_int8.tflite"
+        model_path = "models/efficientdet_lite2.tflite"
 
         try:
             # Create ObjectDetector with EfficientDet-Lite2

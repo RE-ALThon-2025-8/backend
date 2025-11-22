@@ -111,13 +111,13 @@ class ConcentrationAnalyzer:
         # yawn_count = sum(1 for f in recent if f.yawn)
         # yawn_ratio = yawn_count / n  # 50프레임 중 하품 비율
         is_yawned = any(f.yawn for f in recent)
-        resent_ear = [f.avg_ear for f in recent[-20:]]
-        recent_ear_sum = sum(1 - f for f in resent_ear) / 20
+        resent_ear = [f.avg_ear for f in recent[-30:]]
+        recent_ear_sum = sum(1 - f for f in resent_ear) / 30
 
         sleepy_score = (
             current.face_occluded * 0.2 +
             (0.5 if current.yawn else 0.0) +
-            recent_ear_sum * 0.6
+            recent_ear_sum * 0.5
         )
 
         logger.debug(
@@ -146,7 +146,7 @@ class ConcentrationAnalyzer:
         for i in range(1, n):
             if abs(stillness_values[i] - stillness_values[i - 1]) <= TOL:
                 run += 1
-                if run >= 12:
+                if run > 4:
                     has_5_consecutive_stillness = True
                     break
             else:
