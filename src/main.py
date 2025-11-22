@@ -3,11 +3,16 @@ import base64
 import cv2
 import io
 import json
+import time
 import numpy as np
 from PIL import Image
 
 from src.pipeline import ConcentrationPipeline
 from src.analyzer import ConcentrationAnalyzer
+from src.schemas import ConcentrationStatus
+
+# Event cooldown settings (in seconds)
+EVENT_COOLDOWN_SECONDS = 120  # 2 minutes
 
 
 class NumpyJSONEncoder(json.JSONEncoder):
@@ -119,7 +124,7 @@ async def websocket_concentrate_endpoint(websocket: WebSocket):
 
     Protocol:
     - Client sends: Base64 encoded image (data:image/jpeg;base64,...)
-    - Server responds: JSON with ConcentrateResponse
+    - Server responds: JSON with ConcentrateResponse (only when not concentrated, with 2min cooldown per status)
 
     Response format:
     {
@@ -130,11 +135,14 @@ async def websocket_concentrate_endpoint(websocket: WebSocket):
     analyzer = await manager.connect(websocket)
     pipeline.reset_segment_state()
     print("websocket_concentrate_endpoint: Client connected")
+
+    # Track last event time per status type
+    last_event_time: dict[ConcentrationStatus, float] = {}
+
     try:
         while True:
             # Receive base64 encoded image from client
             data = await websocket.receive_text()
-            print("get data")
 
             # Decode base64 image
             frame = decode_base64_image(data)
@@ -149,8 +157,21 @@ async def websocket_concentrate_endpoint(websocket: WebSocket):
             # Analyze and get concentration result
             result = analyzer.add_frame(features)
 
-            # Send response
-            await manager.send_json(result.model_dump(), websocket)
+            # Only send events when NOT concentrated (is_concentrated = False)
+            if not result.is_concentrated:
+                current_time = time.time()
+                status = result.status
+
+                # Check if cooldown has passed for this status
+                last_time = last_event_time.get(status, 0)
+                time_since_last = current_time - last_time
+
+                if time_since_last >= EVENT_COOLDOWN_SECONDS:
+                    # Cooldown passed, send event and update timestamp
+                    last_event_time[status] = current_time
+                    await manager.send_json(result.model_dump(), websocket)
+                    print(f"[EVENT] Sent {status.value} event (cooldown: {EVENT_COOLDOWN_SECONDS}s)")
+                # else: skip sending, cooldown not passed
 
     except WebSocketDisconnect:
         manager.disconnect(websocket)

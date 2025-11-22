@@ -48,6 +48,66 @@ class ConcentrationTestClient:
         self.window_name = "Concentration Test"
         self.font = cv2.FONT_HERSHEY_SIMPLEX
 
+        # Latest status (updated asynchronously)
+        self.latest_status: dict | None = None
+        self.last_event_time: float = 0
+
+    async def _send_frames(self, ws, cap):
+        """Send frames to server continuously"""
+        while self.running:
+            ret, frame = cap.read()
+            if not ret:
+                print("Error: Could not read frame")
+                self.running = False
+                break
+
+            # Encode frame as JPEG and convert to base64
+            _, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 60])
+            base64_data = base64.b64encode(buffer).decode('utf-8')
+            data_url = f"data:image/jpeg;base64,{base64_data}"
+
+            # Send to server
+            await ws.send(data_url)
+            self.frame_count += 1
+
+            # Small delay to control frame rate (~30 FPS)
+            await asyncio.sleep(0.033)
+
+    async def _receive_events(self, ws):
+        """Receive events from server (non-blocking)"""
+        while self.running:
+            try:
+                response = await ws.recv()
+                data = json.loads(response)
+                self.latest_status = data
+                self.last_event_time = time.time()
+                print(f"[EVENT] {data.get('status', 'unknown')} - concentrated: {data.get('is_concentrated', False)}")
+            except websockets.exceptions.ConnectionClosed:
+                self.running = False
+                break
+            except json.JSONDecodeError:
+                continue
+
+    async def _display_loop(self, cap):
+        """Display frames with latest status"""
+        while self.running:
+            ret, frame = cap.read()
+            if not ret:
+                await asyncio.sleep(0.01)
+                continue
+
+            # Draw results on frame
+            display_frame = self._draw_results(frame, self.latest_status)
+
+            # Show frame
+            cv2.imshow(self.window_name, display_frame)
+
+            # Check for quit
+            if cv2.waitKey(1) & 0xFF == ord('q'):
+                self.running = False
+
+            await asyncio.sleep(0.01)
+
     async def run(self):
         """Main run loop"""
         print(f"Connecting to {self.url}...")
@@ -66,45 +126,13 @@ class ConcentrationTestClient:
                 self.running = True
                 self.start_time = time.time()
 
-                while self.running:
-                    ret, frame = cap.read()
-                    if not ret:
-                        print("Error: Could not read frame")
-                        break
-
-                    # Encode frame as JPEG and convert to base64
-                    _, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 60])
-                    base64_data = base64.b64encode(buffer).decode('utf-8')
-                    data_url = f"data:image/jpeg;base64,{base64_data}"
-
-                    # Send to server as base64 text
-                    await ws.send(data_url)
-
-                    # Receive response
-                    try:
-                        response = await asyncio.wait_for(ws.recv(), timeout=5.0)
-                        data = json.loads(response)
-
-                        # Draw results on frame
-                        display_frame = self._draw_results(frame, data)
-
-                    except asyncio.TimeoutError:
-                        display_frame = frame.copy()
-                        cv2.putText(display_frame, "Timeout waiting for response",
-                                    (10, 30), self.font, 0.7, (0, 0, 255), 2)
-                    except json.JSONDecodeError:
-                        display_frame = frame.copy()
-                        cv2.putText(display_frame, f"Invalid response: {response[:50]}",
-                                    (10, 30), self.font, 0.5, (0, 0, 255), 2)
-
-                    # Show frame
-                    cv2.imshow(self.window_name, display_frame)
-
-                    self.frame_count += 1
-
-                    # Check for quit
-                    if cv2.waitKey(1) & 0xFF == ord('q'):
-                        self.running = False
+                # Run send, receive, and display concurrently
+                await asyncio.gather(
+                    self._send_frames(ws, cap),
+                    self._receive_events(ws),
+                    self._display_loop(cap),
+                    return_exceptions=True
+                )
 
         except websockets.exceptions.ConnectionClosed as e:
             print(f"Connection closed: {e}")
@@ -115,10 +143,22 @@ class ConcentrationTestClient:
             cv2.destroyAllWindows()
             self._print_stats()
 
-    def _draw_results(self, frame: np.ndarray, data: dict) -> np.ndarray:
+    def _draw_results(self, frame: np.ndarray, data: dict | None) -> np.ndarray:
         """Draw concentration results on frame"""
         display = frame.copy()
         h, w = display.shape[:2]
+
+        # No data yet - show waiting message
+        if data is None:
+            cv2.putText(display, "Waiting for events...", (10, 30),
+                        self.font, 0.7, (255, 255, 0), 2)
+            # Show FPS
+            if self.start_time and self.frame_count > 0:
+                elapsed = time.time() - self.start_time
+                fps = self.frame_count / elapsed if elapsed > 0 else 0
+                cv2.putText(display, f"FPS: {fps:.1f} | Frames: {self.frame_count}",
+                            (10, 60), self.font, 0.5, (150, 150, 150), 1)
+            return display
 
         # Check for error
         if "error" in data:

@@ -8,38 +8,47 @@ from src.workers.base import BaseWorker
 class ObjectDetectionWorker(BaseWorker[ObjectDetectionResult]):
     """
     Object detection worker for person and phone detection.
-    Uses YOLO or MobileNet-SSD for detection.
+    Uses MediaPipe Object Detection with EfficientDet-Lite2 model.
     """
 
-    # COCO class IDs
-    PERSON_CLASS_ID = 0
-    PHONE_CLASS_ID = 67  # cell phone
+    # COCO class labels for EfficientDet
+    PERSON_LABEL = "person"
+    PHONE_LABEL = "cell phone"
 
     def _initialize_model(self):
-        """Initialize object detection model"""
-        # Using OpenCV DNN with MobileNet-SSD as fallback
-        # In production, replace with YOLO or other models
+        """Initialize EfficientDet-Lite2 INT8 quantized object detection model"""
+        import mediapipe as mp
+        from mediapipe.tasks import python
+        from mediapipe.tasks.python import vision
+
+        # Model path - INT8 quantized version for faster inference
+        # Download: https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite2_int8/int8/latest/efficientdet_lite2_int8.tflite
+        model_path = "models/efficientdet_lite2_int8.tflite"
+
         try:
-            # Try to load YOLO if available
-            self._model = cv2.dnn.readNetFromDarknet(
-                "models/yolov4-tiny.cfg",
-                "models/yolov4-tiny.weights"
+            # Create ObjectDetector with EfficientDet-Lite2
+            base_options = python.BaseOptions(model_asset_path=model_path)
+            options = vision.ObjectDetectorOptions(
+                base_options=base_options,
+                max_results=10,
+                score_threshold=0.5,
+                running_mode=vision.RunningMode.IMAGE
             )
-            self._model.setPreferableBackend(cv2.dnn.DNN_BACKEND_OPENCV)
-            self._model.setPreferableTarget(cv2.dnn.DNN_TARGET_CPU)
-            self._use_yolo = True
-            self._output_layers = self._model.getUnconnectedOutLayersNames()
-        except Exception:
-            # Fallback: use MediaPipe for person detection
-            import mediapipe as mp
-            self._mp_detection = mp.solutions.holistic.Holistic(
+            self._detector = vision.ObjectDetector.create_from_options(options)
+            self._use_efficientdet = True
+            print(f"[ObjectDetectionWorker] EfficientDet-Lite2 loaded from {model_path}")
+
+        except Exception as e:
+            print(f"[ObjectDetectionWorker] Failed to load EfficientDet: {e}")
+            print("[ObjectDetectionWorker] Falling back to MediaPipe Holistic")
+            # Fallback: use MediaPipe Holistic for person detection
+            self._mp_holistic = mp.solutions.holistic.Holistic(
                 static_image_mode=False,
                 min_detection_confidence=0.5,
             )
-            self._use_yolo = False
+            self._use_efficientdet = False
 
         self._confidence_threshold = 0.5
-        self._nms_threshold = 0.4
 
     def _process(self, image: np.ndarray) -> ObjectDetectionResult:
         """Detect person and phone in image"""
@@ -47,63 +56,48 @@ class ObjectDetectionWorker(BaseWorker[ObjectDetectionResult]):
         center_x, center_y = width // 2, height // 2
         center_margin = 0.3  # 30% margin from center
 
-        result = ObjectDetectionResult()
-
-        if self._use_yolo:
-            result = self._process_yolo(image, width, height, center_x, center_y, center_margin)
+        if self._use_efficientdet:
+            return self._process_efficientdet(image, width, height, center_x, center_y, center_margin)
         else:
-            result = self._process_mediapipe(image, width, height, center_x, center_y, center_margin)
+            return self._process_mediapipe_fallback(image, width, height, center_x, center_y, center_margin)
 
-        return result
-
-    def _process_yolo(
+    def _process_efficientdet(
         self, image: np.ndarray, width: int, height: int,
         center_x: int, center_y: int, center_margin: float
     ) -> ObjectDetectionResult:
-        """Process with YOLO model"""
+        """Process with EfficientDet-Lite2 model"""
+        import mediapipe as mp
+
         result = ObjectDetectionResult()
 
-        blob = cv2.dnn.blobFromImage(image, 1/255.0, (416, 416), swapRB=True, crop=False)
-        self._model.setInput(blob)
-        outputs = self._model.forward(self._output_layers)
+        # Convert BGR to RGB
+        rgb_image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
-        boxes = []
-        confidences = []
-        class_ids = []
+        # Create MediaPipe Image
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_image)
 
-        for output in outputs:
-            for detection in output:
-                scores = detection[5:]
-                class_id = np.argmax(scores)
-                confidence = scores[class_id]
+        # Run detection
+        detection_result = self._detector.detect(mp_image)
 
-                if confidence > self._confidence_threshold:
-                    cx = int(detection[0] * width)
-                    cy = int(detection[1] * height)
-                    w = int(detection[2] * width)
-                    h = int(detection[3] * height)
+        for detection in detection_result.detections:
+            # Get category name and confidence
+            category = detection.categories[0]
+            label = category.category_name.lower()
+            confidence = category.score
 
-                    x1 = int(cx - w / 2)
-                    y1 = int(cy - h / 2)
+            if confidence < self._confidence_threshold:
+                continue
 
-                    boxes.append([x1, y1, w, h])
-                    confidences.append(float(confidence))
-                    class_ids.append(class_id)
+            # Get bounding box
+            bbox = detection.bounding_box
+            x1 = bbox.origin_x
+            y1 = bbox.origin_y
+            x2 = x1 + bbox.width
+            y2 = y1 + bbox.height
 
-        # Apply NMS
-        indices = cv2.dnn.NMSBoxes(boxes, confidences, self._confidence_threshold, self._nms_threshold)
-
-        for i in indices:
-            idx = i[0] if isinstance(i, (list, np.ndarray)) else i
-            class_id = class_ids[idx]
-            box = boxes[idx]
-            x1, y1, w, h = box
-            x2, y2 = x1 + w, y1 + h
-            bbox = (x1, y1, x2, y2)
-
-            if class_id == self.PERSON_CLASS_ID:
+            if label == self.PERSON_LABEL:
                 result.person_detected = True
-                result.person_bbox = bbox
+                result.person_bbox = (x1, y1, x2, y2)
 
                 # Check if person is in center
                 person_cx = (x1 + x2) // 2
@@ -113,21 +107,21 @@ class ObjectDetectionWorker(BaseWorker[ObjectDetectionResult]):
                     abs(person_cy - center_y) < height * center_margin):
                     result.person_in_center = True
 
-            elif class_id == self.PHONE_CLASS_ID:
+            elif label == self.PHONE_LABEL:
                 result.phone_detected = True
-                result.phone_bbox = bbox
+                result.phone_bbox = (x1, y1, x2, y2)
 
         return result
 
-    def _process_mediapipe(
+    def _process_mediapipe_fallback(
         self, image: np.ndarray, width: int, height: int,
         center_x: int, center_y: int, center_margin: float
     ) -> ObjectDetectionResult:
-        """Process with MediaPipe as fallback (person detection only)"""
+        """Process with MediaPipe Holistic as fallback (person detection only)"""
         result = ObjectDetectionResult()
 
         rgb_image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-        mp_result = self._mp_detection.process(rgb_image)
+        mp_result = self._mp_holistic.process(rgb_image)
 
         # If pose landmarks detected, person is present
         if mp_result.pose_landmarks:
@@ -142,11 +136,14 @@ class ObjectDetectionWorker(BaseWorker[ObjectDetectionResult]):
                 abs(nose_y - center_y) < height * center_margin):
                 result.person_in_center = True
 
-        # Note: MediaPipe doesn't detect phones, would need separate model
-        # For now, phone detection is disabled in fallback mode
+        # Note: MediaPipe Holistic doesn't detect phones
+        # Phone detection is disabled in fallback mode
 
         return result
 
     def cleanup(self):
-        if hasattr(self, "_mp_detection") and self._mp_detection:
-            self._mp_detection.close()
+        """Cleanup resources"""
+        if hasattr(self, "_detector") and self._detector:
+            self._detector.close()
+        if hasattr(self, "_mp_holistic") and self._mp_holistic:
+            self._mp_holistic.close()
