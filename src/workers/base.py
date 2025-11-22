@@ -32,7 +32,7 @@ class BaseWorker(ABC, Generic[T]):
         if hasattr(self, "_initialized"):
             return
 
-        self._task_queue: Queue = Queue()
+        self._task_queue: Queue = Queue(maxsize=30)
         self._results: dict = {}
         self._results_lock = threading.Lock()
         self._worker_thread = threading.Thread(target=self._worker_loop, daemon=True)

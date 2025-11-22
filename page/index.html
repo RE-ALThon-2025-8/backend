@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>FocusBuddy – 홈 화면</title>
+
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f6f8fb;
+      color: #111827;
+    }
+
+    header {
+      padding: 28px 40px;
+      font-size: 32px;
+      font-weight: 700;
+    }
+
+    .top-button-area {
+      padding: 0 40px;
+      margin-top: -10px;
+    }
+
+    .goto-focus-btn {
+      background: #ffffff;
+      padding: 10px 18px;
+      border-radius: 12px;
+      border: 1px solid #e5e7eb;
+      cursor: pointer;
+      font-size: 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .section-title {
+      padding: 0 40px;
+      margin-top: 32px;
+      font-size: 20px;
+      font-weight: 700;
+    }
+    /* 기본 섹션 */
+.focus-section {
+  padding: 20px 24px;
+}
+
+.section-title {
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 16px;
+}
+
+/* 그리드 */
+.focus-grid {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+/* 기본 카드 */
+.card {
+  background: #fff;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.04);
+}
+
+/* 왼쪽 카드 */
+.focus-score-card {
+  flex: 1;
+  min-width: 260px;
+}
+
+.card-title {
+  font-size: 14px;
+  color: #6b7280;
+  margin-bottom: 10px;
+}
+
+/* 점수 원형 */
+.score-wrapper {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0;
+}
+
+.score-circle {
+  width: 160px;
+  height: 160px;
+  border-radius: 50%;
+  border: 12px solid #1f2937;
+  border-top-color: #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.score-number {
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.score-desc {
+  text-align: center;
+  font-size: 13px;
+  color: #4b5563;
+}
+
+/* 오른쪽: 타임라인 카드 */
+.timeline-card {
+  flex: 2;
+}
+
+.timeline-img {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  margin-top: 12px;
+}
+
+/* 통계 카드 */
+.stats-card {
+  margin-bottom: 24px;
+}
+
+.stats-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.stats-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stats-icon {
+  font-size: 20px;
+}
+
+.stats-label {
+  font-size: 13px;
+  color: #6b7280;
+}
+
+.stats-value {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* 하단 안내 */
+.notice-card {
+  padding: 20px;
+}
+
+.notice-text {
+  font-size: 13px;
+  color: #6b7280;
+  margin-bottom: 16px;
+  line-height: 1.6;
+}
+
+.notice-option {
+  font-size: 14px;
+  color: #374151;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+
+
+  </style>
+</head>
+
+<body>
+
+  <!-- 제목 -->
+  <header>FocusBuddy</header>
+
+  <!-- ⭐ 홈 화면 상단 버튼 -->
+  <div class="top-button-area">
+    <button class="goto-focus-btn" onclick="location.href='lecture.html'">
+      🎥 강의영상으로 이동
+    </button>
+    <!-- ⭐ 새로 추가된 통계 페이지 이동 버튼 -->
+    <button class="goto-focus-btn" onclick="location.href='stastics.html'">
+      📊 통계 페이지로 이동
+    </button>
+  </div>
+
+  <!-- 이번 주 집중 현황 -->
+<section class="focus-section">
+
+  <h2 class="section-title">이번 주 집중 현황</h2>
+
+  <div class="focus-grid">
+
+    <!-- 왼쪽: 이번주 집중 점수 카드 -->
+    <div class="card focus-score-card">
+      <h3 class="card-title">이번주 집중 점수</h3>
+
+      <div class="score-wrapper">
+        <div class="score-circle">
+          <span class="score-number">82점</span>
+        </div>
+      </div>
+
+      <p class="score-desc">훌륭한 집중력을 유지하고 있습니다 🎉</p>
+    </div>
+
+    <!-- 오른쪽: 타임라인 차트 카드 -->
+    <div class="card timeline-card">
+  <h3 class="card-title">타임라인</h3>
+
+  <div class="timeline-chart-wrapper">
+    <canvas id="timelineChart"></canvas>
+  </div>
+</div>
+
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const ctx = document.getElementById("timelineChart");
+
+  if (!ctx) return;
+
+  new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: ["월", "화", "수", "목", "금"],
+      datasets: [
+        { label: "강의시간", data: [120, 90, 150, 110, 130], backgroundColor: "#1f2937" },
+        { label: "딴짓", data: [10, 8, 12, 7, 9], backgroundColor: "#9ca3af" },
+        { label: "멍때림", data: [5, 4, 6, 3, 5], backgroundColor: "#d1d5db" },
+        { label: "자리비움", data: [2, 3, 2, 4, 3], backgroundColor: "#e5e7eb" },
+        { label: "졸림", data: [3, 1, 2, 2, 2], backgroundColor: "#cbd5e1" },
+      ],
+    },
+    options: {
+      responsive: true,
+      scales: { y: { beginAtZero: true, grace: "10%" } },
+      plugins: {
+        legend: { position: "bottom", labels: { color: "#4b5563", padding: 20 } }
+      }
+    }
+  });
+});
+</script>
+
+    </div>
+
+  </div>
+
+  <!-- 학습 통계 -->
+  <div class="card stats-card">
+
+    <div class="stats-row">
+      <div class="stats-item">
+        <div class="stats-icon">🕒</div>
+        <div>
+          <div class="stats-label">총 강의 시간</div>
+          <div class="stats-value">10시간 5분</div>
+        </div>
+      </div>
+
+      <div class="stats-item">
+        <div class="stats-icon">📈</div>
+        <div>
+          <div class="stats-label">집중 유지율</div>
+          <div class="stats-value">82%</div>
+        </div>
+      </div>
+
+      <div class="stats-item">
+        <div class="stats-icon">⚠️</div>
+        <div>
+          <div class="stats-label">집중 이탈 횟수</div>
+          <div class="stats-value">47회</div>
+        </div>
+      </div>
+
+      <div class="stats-item">
+        <div class="stats-icon">⭐</div>
+        <div>
+          <div class="stats-label">종합 평가</div>
+          <div class="stats-value">우수</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 하단 안내문 -->
+  <div class="card notice-card">
+    <p class="notice-text">
+      본 시스템은 사용자가 동의한 교수자의 녹화 강의에서만 활성화됩니다.
+      다음 강의에서도 집중도 분석 기능을 지속 적용합니다.
+    </p>
+
+    <label class="notice-option">
+      <input type="checkbox">
+      <span>다음 강의에서도 집중도 분석 계속 적용</span>
+    </label>
+  </div>
+
+</section>
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const ctx = document.getElementById("timelineChart");
+
+  new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: ["월", "화", "수", "목", "금"],
+      datasets: [
+        {
+          label: "강의시간",
+          data: [120, 90, 150, 110, 130],
+          backgroundColor: "#1f2937",
+        },
+        {
+          label: "딴짓",
+          data: [10, 8, 12, 7, 9],
+          backgroundColor: "#9ca3af",
+        },
+        {
+          label: "멍때림",
+          data: [5, 4, 6, 3, 5],
+          backgroundColor: "#d1d5db",
+        },
+        {
+          label: "자리비움",
+          data: [2, 3, 2, 4, 3],
+          backgroundColor: "#e5e7eb",
+        },
+        {
+          label: "졸림",
+          data: [3, 1, 2, 2, 2],
+          backgroundColor: "#cbd5e1",
+        },
+      ]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        y: { beginAtZero: true }
+      },
+      plugins: {
+        legend: {
+          position: "bottom",
+          labels: { color: "#4b5563" }
+        }
+      }
+    }
+  });
+});
+</script>
+
+</body>
+</html>

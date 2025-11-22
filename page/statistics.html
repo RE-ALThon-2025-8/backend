@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FocusBuddy - 집중 결과</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+
+        /* FocusBuddy 메인 색상 통일 */
+        .primary-card { background: #ffffff; }
+        .primary-text { color: #111827; }
+        .sub-text { color: #6b7280; }
+
+        /* FocusBuddy 그라데이션(블루 → 퍼플) */
+        .gradient-card {
+            background: linear-gradient(135deg, #1e3a8a 0%, #4f46e5 40%, #7e22ce 100%);
+        }
+    </style>
+</head>
+
+<body class="bg-gray-50">
+    <div class="min-h-screen p-4 md:p-8">
+        <div class="max-w-5xl mx-auto">
+
+            <!-- Header -->
+            <div class="text-center mb-8">
+                <h1 class="text-4xl font-bold text-gray-900">오늘의 집중 결과</h1>
+                <p class="text-lg text-gray-500 mt-2">FocusBuddy Summary</p>
+            </div>
+
+            <!-- Stats 4개 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+
+                <!-- 집중 점수 -->
+                <div class="primary-card rounded-2xl p-6 shadow-sm">
+                    <div class="w-10 h-10 bg-blue-100 text-blue-500 flex items-center justify-center rounded-full mb-4">
+                        🎯
+                    </div>
+                    <p class="sub-text text-sm mb-1">집중 점수</p>
+                    <div class="flex items-baseline gap-1">
+                        <span class="text-4xl font-bold primary-text">85</span>
+                        <span class="sub-text">점</span>
+                    </div>
+                </div>
+
+                <!-- 총 강의 시간 -->
+                <div class="primary-card rounded-2xl p-6 shadow-sm">
+                    <div class="w-10 h-10 bg-indigo-100 text-indigo-500 flex items-center justify-center rounded-full mb-4">
+                        ⏱️
+                    </div>
+                    <p class="sub-text text-sm mb-1">총 강의 시간</p>
+                    <span class="text-4xl font-bold primary-text">2h 15m</span>
+                </div>
+
+                <!-- 집중 유지율 -->
+                <div class="primary-card rounded-2xl p-6 shadow-sm">
+                    <div class="w-10 h-10 bg-green-100 text-green-500 flex items-center justify-center rounded-full mb-4">
+                        📈
+                    </div>
+                    <p class="sub-text text-sm mb-1">집중 유지율</p>
+                    <span class="text-4xl font-bold primary-text">78%</span>
+                </div>
+
+                <!-- 집중 이탈 -->
+                <div class="primary-card rounded-2xl p-6 shadow-sm">
+                    <div class="w-10 h-10 bg-orange-100 text-orange-500 flex items-center justify-center rounded-full mb-4">
+                        ⚠️
+                    </div>
+                    <p class="sub-text text-sm mb-1">집중 이탈 횟수</p>
+                    <span class="text-4xl font-bold primary-text">12회</span>
+                </div>
+            </div>
+
+            <!-- 집중도 타임라인 -->
+            <div class="primary-card rounded-2xl p-6 shadow-sm mb-8">
+                <h2 class="text-2xl font-bold primary-text mb-6">집중도 타임라인</h2>
+                <div class="h-80">
+                    <canvas id="focusChart"></canvas>
+                </div>
+            </div>
+
+            <!-- 활동 통계 -->
+            <div class="primary-card rounded-2xl p-6 shadow-sm mb-8">
+                <h2 class="text-2xl font-bold primary-text mb-6">활동 검사 통계</h2>
+
+                <div class="space-y-5">
+
+                    <!-- 강의시간 -->
+                    <div>
+                        <div class="flex justify-between mb-2">
+                            <span class="sub-text font-medium">강의 시간</span>
+                            <span class="primary-text font-semibold">105분</span>
+                        </div>
+                        <div class="h-2 bg-gray-200 rounded-full">
+                            <div class="h-full bg-blue-600 rounded-full" style="width: 77.8%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- 영메핑 -->
+                    <div>
+                        <div class="flex justify-between mb-2">
+                            <span class="sub-text font-medium">영메핑</span>
+                            <span class="primary-text font-semibold">8분</span>
+                        </div>
+                        <div class="h-2 bg-gray-200 rounded-full">
+                            <div class="h-full bg-gray-400 rounded-full" style="width: 5.9%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- 졸림 -->
+                    <div>
+                        <div class="flex justify-between mb-2">
+                            <span class="sub-text font-medium">졸림</span>
+                            <span class="primary-text font-semibold">5분</span>
+                        </div>
+                        <div class="h-2 bg-purple-500 rounded-full" style="width: 3.7%;"></div>
+                    </div>
+
+                    <!-- 딴짓 -->
+                    <div>
+                        <div class="flex justify-between mb-2">
+                            <span class="sub-text font-medium">딴짓</span>
+                            <span class="primary-text font-semibold">12분</span>
+                        </div>
+                        <div class="h-2 bg-orange-500 rounded-full" style="width: 8.9%;"></div>
+                    </div>
+
+                    <!-- 자리비움 -->
+                    <div>
+                        <div class="flex justify-between mb-2">
+                            <span class="sub-text font-medium">자리 비움</span>
+                            <span class="primary-text font-semibold">5분</span>
+                        </div>
+                        <div class="h-2 bg-red-500 rounded-full" style="width: 3.7%;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 등급 카드 -->
+            <div class="gradient-card rounded-2xl p-6 mb-10 shadow-lg relative">
+                <div class="absolute top-4 right-4 bg-white/20 backdrop-blur px-3 py-1 rounded-full">
+                    <span class="text-white text-sm font-medium">우수</span>
+                </div>
+
+                <div class="flex items-center gap-4">
+                    <div class="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center">
+                        <span class="text-2xl">👤</span>
+                    </div>
+                    <div>
+                        <p class="text-white/80 text-sm">등급 평가</p>
+                        <p class="text-white text-5xl font-bold">A</p>
+                    </div>
+
+                    <p class="ml-auto text-white text-lg font-medium text-right">
+                        집중력이 매우 좋습니다! <br>
+                        내일도 좋은 흐름 유지하세요.
+                    </p>
+                </div>
+            </div>
+
+            <!-- ⬅ 홈으로 이동 / 다음 강의 시작 버튼 -->
+            <div class="flex gap-4 justify-center">
+                <button onclick="location.href='index.html'"
+                    class="px-8 py-3 bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-100 transition">
+                    ⬅ 홈으로 이동
+                </button>
+
+                <button
+            onclick="location.href='lecture.html'"
+            class="px-8 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition shadow">
+            다음 강의 시작하기
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        const ctx = document.getElementById('focusChart').getContext('2d');
+
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: ['0분', '15분', '30분', '45분', '1시간', '1시간 15분', '1시간 30분', '1시간 45분', '2시간', '2시간 15분'],
+                datasets: [{
+                    label: '집중도',
+                    data: [85, 90, 82, 75, 68, 72, 80, 85, 78, 82],
+                    borderColor: '#2563eb',
+                    backgroundColor: 'rgba(37, 99, 235, 0.15)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 4,
+                    pointBackgroundColor: '#2563eb',
+                    pointBorderColor: '#fff',
+                    pointBorderWidth: 2
+                }]
+            },
+            options: {
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: {
+                        min: 0,
+                        max: 100,
+                        ticks: { callback: v => v + '%' }
+                    }
+                }
+            }
+        });
+    </script>
+</body>
+</html>

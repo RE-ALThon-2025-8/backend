@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <title>FocusBuddy – 수업 집중 모드</title>
+
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 0;
+        background: #000;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        overflow: hidden;
+      }
+
+      /* ================================ */
+      /*           상단 네비게이션바       */
+      /* ================================ */
+      .topbar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 60px;
+        background: rgba(0, 0, 0, 0.85);
+        backdrop-filter: blur(10px);
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 20px;
+        z-index: 9999;
+      }
+
+      .home-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(255, 255, 255, 0.15);
+        padding: 10px 15px;
+        border-radius: 10px;
+        color: white;
+        text-decoration: none;
+        font-size: 15px;
+      }
+
+      .topbar-title {
+        font-size: 18px;
+        font-weight: 600;
+      }
+
+      /* ================================ */
+      /*            전체 영상 영역         */
+      /* ================================ */
+      #lectureVideo {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        object-fit: cover;
+        background: #000;
+      }
+
+      /* ================================ */
+      /*         업로드 패널 (좌측)        */
+      /* ================================ */
+      #uploadPanel {
+        position: fixed;
+        top: 80px; /* 상단바 아래 */
+        left: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        z-index: 5000;
+      }
+
+      .upload-btn {
+        padding: 10px 16px;
+        border-radius: 10px;
+        background: rgba(0, 0, 0, 0.55);
+        border: 1px solid rgba(255, 255, 255, 0.15);
+        backdrop-filter: blur(6px);
+        color: white;
+        font-size: 14px;
+        cursor: pointer;
+      }
+
+      input[type="file"] {
+        display: none;
+      }
+
+      /* ================================ */
+      /*              알람 배너            */
+      /* ================================ */
+      #alarmBanner {
+        position: fixed;
+        top: 90px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #ffcf33;
+        padding: 10px 18px;
+        border-radius: 999px;
+        color: #000;
+        font-weight: 600;
+        display: none;
+        z-index: 6000;
+      }
+
+      /* ================================ */
+      /*            팝업 공통             */
+      /* ================================ */
+      .overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.6);
+        backdrop-filter: blur(4px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 99999;
+      }
+
+      .modal {
+        width: 360px;
+        background: #111827;
+        color: #fff;
+        border-radius: 20px;
+        padding: 25px;
+        text-align: center;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+      }
+
+      .modal button {
+        margin-top: 15px;
+        padding: 10px 18px;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        background: #2563eb;
+        color: white;
+        font-size: 14px;
+      }
+
+      .modal button.secondary {
+        background: rgba(255, 255, 255, 0.18);
+      }
+
+      /* ================================ */
+      /*          게임 전체 화면          */
+      /* ================================ */
+      #gameContainer {
+        position: fixed;
+        inset: 0;
+        background: #0b1120;
+        color: #fff;
+        padding: 20px;
+        z-index: 100000;
+        display: none;
+        overflow-y: auto;
+      }
+    </style>
+  </head>
+
+  <body>
+    <!-- ========================== -->
+    <!--          상단바            -->
+    <!-- ========================== -->
+    <div class="topbar">
+      <a class="home-btn" href="index.html">← 홈으로</a>
+      <div class="topbar-title">FocusBuddy · 집중모드</div>
+      <div style="width: 60px"></div>
+    </div>
+
+    <!-- ========================== -->
+    <!--          영상 화면          -->
+    <!-- ========================== -->
+    <video id="lectureVideo" controls></video>
+    <video id="cam" autoplay playsinline></video>
+    <canvas id="webcamCanvas" style="display:none;"></canvas>
+    <!-- ========================== -->
+    <!--        업로드 버튼         -->
+    <!-- ========================== -->
+    <div id="uploadPanel">
+      <label class="upload-btn" for="lectureUpload">🎥 강의영상 업로드</label>
+      <input type="file" id="lectureUpload" accept="video/*" />
+
+      <label class="upload-btn" for="materialUpload">📄 강의자료 업로드</label>
+      <input type="file" id="materialUpload" accept=".pdf,.png,.jpg,.jpeg" />
+    </div>
+
+    <!-- 알람 배너 -->
+    <div id="alarmBanner">⚠️ 집중이 흐트러졌어요!</div>
+
+    <!-- 게임 모달 -->
+    <div id="gameModal" class="overlay">
+      <div class="modal">
+        <h3>집중이 필요해요</h3>
+        <p>짧은 게임으로 두뇌를 깨워볼까요?</p>
+
+        <button id="gameStartBtn">🎮 게임 시작</button>
+        <button class="secondary" id="skipGameBtn">그냥 강의 듣기</button>
+      </div>
+    </div>
+
+    <!-- 잔소리봇 -->
+    <div id="scoldModal" class="overlay">
+      <div class="modal">
+        <h3>교수님 잔소리봇 🔊</h3>
+        <p id="scoldMessage"></p>
+        <button id="continueLectureBtn">강의 계속</button>
+      </div>
+    </div>
+
+    <!-- 리셋 모달 -->
+    <div id="resetModal" class="overlay">
+      <div class="modal">
+        <h3>⚠️ 집중 실패 누적!</h3>
+        <p>강의를 처음으로 돌릴게요.</p>
+        <button id="resetOkBtn">확인</button>
+      </div>
+    </div>
+
+    <!-- 게임 화면 -->
+    <div id="gameContainer">
+      <button onclick="closeGame()">닫기</button>
+      <h2>🎮 미니게임</h2>
+
+      <button onclick="showQuiz()">초성 퀴즈</button>
+      <button onclick="showTetris()">테트리스</button>
+
+      <div id="quizBox" style="margin-top: 20px; display: none">
+        <h3>🧩 초성 퀴즈</h3>
+        <p id="quizQuestion" style="font-size: 28px"></p>
+        <input id="quizAnswer" style="padding: 10px; font-size: 16px" />
+        <button onclick="checkQuiz()">제출</button>
+        <p id="quizResult" style="font-size: 20px; margin-top: 20px"></p>
+      </div>
+
+      <div id="tetrisBox" style="display: none; text-align: center">
+        <canvas
+          id="tetrisCanvas"
+          width="240"
+          height="400"
+          style="background: #111; margin-top: 20px"
+        ></canvas>
+      </div>
+    </div>
+
+    <!-- ========================== -->
+    <!--            SCRIPT          -->
+    <!-- ========================== -->
+    <script>
+      const lectureVideo = document.getElementById("lectureVideo");
+
+      /* -----------------------------
+        강의 영상 업로드
+    ------------------------------ */
+      document
+        .getElementById("lectureUpload")
+        .addEventListener("change", (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+
+          lectureVideo.src = URL.createObjectURL(file);
+          lectureVideo.play();
+        });
+
+      /* -----------------------------
+        강의자료 업로드
+    ------------------------------ */
+      let uploadedMaterial = null;
+
+      document
+        .getElementById("materialUpload")
+        .addEventListener("change", (e) => {
+          uploadedMaterial = e.target.files[0];
+          alert("강의자료 업로드 완료! 퀴즈 참고에 사용됩니다.");
+        });
+
+      /* -----------------------------
+        집중 실패 로직 (index.html과 동일 규칙)
+    ------------------------------ */
+      let violationCount = 0;
+
+      function handleFocusLoss(label, type) {
+        violationCount++;
+
+        showAlarm(`집중 실패 감지 (${label})`);
+
+        if (violationCount <= 2) {
+          // 1–2번째 규칙
+          if (type === "sleepy" || type === "away") {
+            // 졸림, 자리비움 → loud alarm
+            showAlarm(`알람 (LOUD): ${label} 상태가 감지되었습니다!`);
+          } else {
+            // 멍때림, 딴짓 → 게임 + 효과음
+            openGameModal(label);
+            showAlarm(`집중이 흐트러져 게임 제안이 실행됩니다. (${label})`);
+          }
+        } else if (violationCount <= 5) {
+          // 3–5번째 규칙
+          showAlarm("집중 실패가 누적되어 강의를 잠시 멈춥니다.");
+          openScoldModal();
+        } else {
+          // 6번째 이상
+          openResetModal();
+        }
+      }
+
+      function showAlarm(msg) {
+        const b = document.getElementById("alarmBanner");
+        b.textContent = msg;
+        b.style.display = "block";
+        setTimeout(() => (b.style.display = "none"), 2500);
+      }
+
+      /* -----------------------------
+        게임 모달
+    ------------------------------ */
+      function openGameModal(reasonLabel) {
+        document.getElementById("gameModal").style.display = "flex";
+        lectureVideo.pause();
+      }
+
+      document.getElementById("skipGameBtn").onclick = () => {
+        document.getElementById("gameModal").style.display = "none";
+        lectureVideo.play();
+      };
+
+      document.getElementById("gameStartBtn").onclick = () => {
+        document.getElementById("gameModal").style.display = "none";
+        openGame();
+      };
+
+      /* -----------------------------
+        잔소리봇
+    ------------------------------ */
+      const scoldList = [
+        "이 부분 시험에 나와요.",
+        "잠깐 집중하면 1시간 절약!",
+        "여기 중요하다고 했죠?",
+        "정신 차리세요~!",
+      ];
+
+      function openScoldModal() {
+        const msg = scoldList[Math.floor(Math.random() * scoldList.length)];
+        document.getElementById("scoldMessage").textContent = msg;
+        document.getElementById("scoldModal").style.display = "flex";
+        lectureVideo.pause();
+      }
+
+      document.getElementById("continueLectureBtn").onclick = () => {
+        document.getElementById("scoldModal").style.display = "none";
+        lectureVideo.play();
+      };
+
+      /* -----------------------------
+        리셋 모달
+    ------------------------------ */
+      function openResetModal() {
+        document.getElementById("resetModal").style.display = "flex";
+        lectureVideo.currentTime = 0;
+        lectureVideo.pause();
+      }
+
+      document.getElementById("resetOkBtn").onclick = () => {
+        document.getElementById("resetModal").style.display = "none";
+        lectureVideo.play();
+      };
+
+      /* -----------------------------
+        게임 화면
+    ------------------------------ */
+      function openGame() {
+        document.getElementById("gameContainer").style.display = "block";
+        lectureVideo.pause();
+      }
+
+      function closeGame() {
+        document.getElementById("gameContainer").style.display = "none";
+        lectureVideo.play();
+      }
+
+      /* -----------------------------
+        초성 퀴즈
+    ------------------------------ */
+      const quizSet = [
+        {hint: "ㅈㅅㅎ", answer: "집중해"},
+        {hint: "ㄱㅂㅈ", answer: "공부좀"},
+        {hint: "ㅈㅅㅇㅈ", answer: "집중하자"},
+        {hint: "ㅈㅅㅇㄷ", answer: "정신차려"},
+        {hint: "ㅇㅅㅎㅈ", answer: "이승현지"}
+      ];
+
+      let currentQuiz = null;
+
+      function showQuiz() {
+        document.getElementById("quizBox").style.display = "block";
+        document.getElementById("tetrisBox").style.display = "none";
+
+        currentQuiz = quizSet[Math.floor(Math.random() * quizSet.length)];
+        document.getElementById("quizQuestion").textContent = currentQuiz.hint;
+      }
+
+      function checkQuiz() {
+        const input = document.getElementById("quizAnswer").value.trim();
+        const result = document.getElementById("quizResult");
+
+        if (input === currentQuiz.answer) {
+          result.textContent = "정답! 🎉";
+          result.style.color = "#4ade80";
+        } else {
+          result.textContent = "오답 😵 다시!";
+          result.style.color = "#f87171";
+        }
+      }
+
+      /* -----------------------------
+        테트리스 (초간단)
+    ------------------------------ */
+      const canvas = document.getElementById("tetrisCanvas");
+      const ctx = canvas.getContext("2d");
+
+      function showTetris() {
+        document.getElementById("quizBox").style.display = "none";
+        document.getElementById("tetrisBox").style.display = "block";
+
+        drawBoard();          // 보드 한 번 그리기
+        p = randomPiece();    // 새 도형 생성
+        dropStart = Date.now();
+        drop();               // 루프 시작
+      }
+
+      const ROW = 20;
+      const COL = 10;
+      const SQ = 20;
+      const COLOR_EMPTY = "#111";
+
+      function drawSquare(x, y, color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(x * SQ, y * SQ, SQ, SQ);
+        ctx.strokeStyle = "#000";
+        ctx.strokeRect(x * SQ, y * SQ, SQ, SQ);
+      }
+
+
+    // 보드 생성
+    let board = [];
+    for (let r = 0; r < ROW; r++) {
+      board[r] = [];
+      for (let c = 0; c < COL; c++) {
+        board[r][c] = COLOR_EMPTY;
+      }
+    }
+
+      // 도형 모양들 (간단 버전)
+      const PIECES = [
+        [[1, 1, 1, 1], "cyan"],
+        [[1, 1, 1, 0, 1], "orange"],
+        [[1, 1, 0, 0, 1, 1], "blue"],
+        [[0, 1, 1, 0, 1, 1], "green"],
+      ];
+
+      function randomPiece() {
+        const random = PIECES[Math.floor(Math.random() * PIECES.length)];
+        return new Piece(random[0], random[1]);
+      }
+
+      class Piece {
+        constructor(shape, color) {
+          this.shape = [];
+          for (let i = 0; i < shape.length; i += 2) {
+            this.shape.push([shape[i], shape[i + 1]]);
+          }
+          this.color = color;
+          this.x = 3;
+          this.y = 0;
+        }
+
+        draw() {
+          this.shape.forEach(([dx, dy]) => {
+            drawSquare(this.x + dx, this.y + dy, this.color);
+          });
+        }
+
+        undraw() {
+          this.shape.forEach(([dx, dy]) => {
+            drawSquare(this.x + dx, this.y + dy, COLOR_EMPTY);
+          });
+        }
+
+        moveDown() {
+          if (!this.collision(0, 1)) {
+            this.undraw();
+            this.y++;
+            this.draw();
+          } else {
+            this.lock();
+            p = randomPiece();
+          }
+        }
+
+        moveLeft() {
+          if (!this.collision(-1, 0)) {
+            this.undraw();
+            this.x--;
+            this.draw();
+          }
+        }
+
+        moveRight() {
+          if (!this.collision(1, 0)) {
+            this.undraw();
+            this.x++;
+            this.draw();
+          }
+        }
+
+        collision(dx, dy) {
+          for (let i = 0; i < this.shape.length; i++) {
+            let newX = this.x + this.shape[i][0] + dx;
+            let newY = this.y + this.shape[i][1] + dy;
+
+            if (newX < 0 || newX >= COL || newY >= ROW) return true;
+            if (board[newY][newX] !== COLOR_EMPTY) return true;
+          }
+          return false;
+        }
+
+        lock() {
+          this.shape.forEach(([dx, dy]) => {
+            board[this.y + dy][this.x + dx] = this.color;
+          });
+        }
+      }
+
+      function drawBoard() {
+        for (let r = 0; r < ROW; r++) {
+          for (let c = 0; c < COL; c++) {
+            drawSquare(c, r, board[r][c]);
+          }
+        }
+      }
+
+      let p;
+      let tetrisAnimation;
+      let dropStart = Date.now();
+
+
+      // 키 조작
+      document.addEventListener("keydown", (e) => {
+        // 테트리스 화면이 열려 있을 때만 작동
+        if (document.getElementById("tetrisBox").style.display !== "block")
+          return;
+        if (!p) return;
+
+        if (e.key === "ArrowLeft") p.moveLeft();
+        else if (e.key === "ArrowRight") p.moveRight();
+        else if (e.key === "ArrowDown") p.moveDown();
+        else if (e.key === " ") {
+          // 스페이스 → 한 번에 바닥까지
+          while (!p.collision(0, 1)) {
+            p.moveDown();
+          }
+        }
+      });
+
+      const ws = new WebSocket("ws://localhost:8000/ws/concentrate");
+
+      ws.onopen = () => {
+        console.log("WebSocket 연결됨");
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+
+          // 예시: { is_concentrated: false, status: "sleepy" }
+          console.log("백엔드 분석 결과:", data);
+
+          if (!data.is_concentrated) {
+            triggerFocusEvent(data.status);
+          }
+        } catch (err) {
+          console.error("WebSocket 수신 데이터 오류:", err);
+        }
+      };
+
+      function triggerFocusEvent(status) {
+        switch (status) {
+          case "spacing_out":
+            handleFocusLoss("멍때림", "zoneOut");
+            break;
+          case "sleepy":
+            handleFocusLoss("졸림", "sleepy");
+            break;
+          case "distracted":
+            handleFocusLoss("딴짓", "offTask");
+            break;
+          case "away":
+            handleFocusLoss("자리비움", "away");
+            break;
+          default:
+            console.warn("알 수 없는 상태:", status);
+        }
+      }
+
+      const webcamVideo = document.getElementById("cam");
+      const webcamCanvas = document.getElementById("webcamCanvas");
+      const webcamCtx = webcamCanvas.getContext("2d");
+
+      navigator.mediaDevices.getUserMedia({ video: true }).then((stream) => {
+        webcamVideo.srcObject = stream;
+      });
+
+      function sendFrame() {
+        // 웹캠 크기 설정
+        if (webcamVideo.videoWidth) {
+          webcamCanvas.width = webcamVideo.videoWidth;
+          webcamCanvas.height = webcamVideo.videoHeight;
+        }
+
+        // 비디오 → 캔버스에 그림
+        webcamCtx.drawImage(webcamVideo, 0, 0);
+
+        // JPEG Base64 인코딩
+        const base64 = webcamCanvas.toDataURL("image/jpeg", 0.6);
+
+        console.log("전송 프레임 크기:", base64.length);
+
+        // 🔥 wss 사용해 서버로 전송 (중요!)
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(base64);
+        }
+
+        // 다음 프레임 반복
+        setTimeout(sendFrame, 100);
+      }
+
+      webcamVideo.onloadedmetadata = () => {
+        sendFrame();
+      };
+    </script>
+  </body>
+</html>
